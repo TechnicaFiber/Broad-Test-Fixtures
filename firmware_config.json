@@ -1,0 +1,26 @@
+{
+  "Stm32Flashing": {
+    "CliToolPath": "C:\\Program Files\\STMicroelectronics\\STM32Cube\\STM32CubeProgrammer\\bin\\STM32_Programmer_CLI.exe",
+    "FirmwareHexPath": "Firmware\\STM32\\TEST_BOARD.elf",
+    "Protocol": "SWD",
+    "TargetHeader": "J4",
+    "MemoryAddress": "0x08000000",
+    "VerifyAfterFlash": true,
+    "ResetAfterFlash": true
+  },
+  "Imx8Deployment": {
+    "BoardIpAddress": "192.168.1.50",
+    "SshPort": 22,
+    "SshUsername": "root",
+    "SshPassword": "",
+    "TargetLinuxDirectory": "/opt/frmc/",
+    "LinuxServiceName": "frmc.service",
+    "ReleasePackagePath": "c:\\Users\\Jeevalakshmi R\\Downloads\\Board Requirement\\FRMC_CODE"
+  },
+  "Imx8OsFlashing": {
+    "NxpUuuToolPath": "Tools\\uuu.exe",
+    "BootloaderBinPath": "C:\\Users\\Jeevalakshmi R\\Desktop\\BoardTester\\Firmware\\iMX8\\imx-boot-imx93frdm.bin",
+    "DebianOsImagePath": "C:\\Users\\Jeevalakshmi R\\Desktop\\BoardTester\\Firmware\\iMX8\\imx-image-full-imx93frdm.rootfs.wic",
+    "FrmcPartitionImagePath": "C:\\Users\\Jeevalakshmi R\\Desktop\\BoardTester\\Firmware\\iMX8\\frmc_app.img"
+  }
+}
