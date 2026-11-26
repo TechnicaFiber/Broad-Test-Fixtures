@@ -26,7 +26,19 @@ namespace BoardlyApp.Services
             return await Task.Run(async () =>
             {
                 var result = new Stm32FlashResult();
-                string cliPath = _config.CliToolPath;
+                string cliPath = Path.IsPathRooted(_config.CliToolPath)
+                    ? _config.CliToolPath
+                    : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, _config.CliToolPath);
+
+                if (!File.Exists(cliPath))
+                {
+                    string defaultStProgrammer = @"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe";
+                    if (File.Exists(defaultStProgrammer))
+                    {
+                        cliPath = defaultStProgrammer;
+                    }
+                }
+
                 string hexPath = Path.IsPathRooted(_config.FirmwareHexPath)
                     ? _config.FirmwareHexPath
                     : Path.Combine(AppDomain.CurrentDomain.BaseDirectory, _config.FirmwareHexPath);
@@ -35,13 +47,11 @@ namespace BoardlyApp.Services
                 {
                     string[] candidatePaths = new string[]
                     {
-                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Firmware", "STM32", "TEST_BOARD.hex"),
                         Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Firmware", "STM32", "TEST_BOARD.elf"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Firmware", "STM32", "TEST_BOARD.hex"),
                         Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Firmware", "STM32", "TEST_BOARD.bin"),
-                        @"C:\Users\Jeevalakshmi R\Desktop\BoardTester\Firmware\STM32\TEST_BOARD.hex",
-                        @"C:\Users\Jeevalakshmi R\Desktop\BoardTester\Firmware\STM32\TEST_BOARD.elf",
-                        @"c:\Users\Jeevalakshmi R\Downloads\Board Requirement\TEST_BOARD.hex",
-                        @"c:\Users\Jeevalakshmi R\Downloads\Board Requirement\TEST_BOARD.elf"
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "Firmware", "STM32", "TEST_BOARD.elf"),
+                        Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "..", "..", "..", "Firmware", "STM32", "TEST_BOARD.hex")
                     };
 
                     foreach (var candidate in candidatePaths)

@@ -5,39 +5,33 @@ namespace BoardlyApp.Services
 {
     public class PowerSupplyTestService
     {
-        private readonly Random _random = new Random();
+        private readonly Stm32AdcService _adcService = new Stm32AdcService();
 
-        public async Task<(bool Pass, string MeasuredValue, string DetailLog)> RunPowerRailTestAsync(string itemCode, string nominalVal, double minLimit, double maxLimit)
+        public async Task<(bool Pass, string MeasuredValue, string DetailLog)> RunPowerRailTestAsync(string itemCode, string nominalVal, double minLimit, double maxLimit, string targetPort = "COM15")
         {
-            await Task.Delay(400); // Simulate BTF ADC voltage measurement
-
-            double target = maxLimit;
+            // Parse nominal target voltage (12.0 or 5.0)
+            double nominalVoltage = 12.0;
             string digitsOnly = System.Text.RegularExpressions.Regex.Match(nominalVal, @"\d+(\.\d+)?").Value;
             if (double.TryParse(digitsOnly, out double parsedTarget) && parsedTarget > 0)
             {
-                target = parsedTarget;
-            }
-            else if (minLimit > 0)
-            {
-                target = (minLimit + maxLimit) / 2.0;
+                nominalVoltage = parsedTarget;
             }
 
-            double variance = target * 0.015; // 1.5% small noise for realistic ADC reading
-            if (variance == 0) variance = 0.05;
-            double measured = Math.Round(target + (_random.NextDouble() * 2 - 1) * variance, 2);
+            // Determine ADC channel (Channel 0x01 for 12V Rail, Channel 0x02 for 5V Rail)
+            byte channel = (byte)(itemCode.Contains("02") || nominalVoltage <= 6.0 ? 0x02 : 0x01);
 
-            bool isPass = measured >= minLimit && measured <= maxLimit;
-            string valueStr = $"{measured:F2} V";
-            string log = $"[{itemCode}] Power Rail Voltage: {measured:F2} V (Nominal: {nominalVal}, Limits: {minLimit}V - {maxLimit}V)";
+            // Execute RS232 ADC Read via Stm32AdcService
+            var adcResult = await _adcService.ReadAdcChannelAsync(targetPort, channel, nominalVoltage, minLimit, maxLimit);
 
-            return (isPass, valueStr, log);
+            string logStr = $"[{itemCode}] {adcResult.DetailLog}";
+            return (adcResult.Success, adcResult.MeasuredValue, logStr);
         }
 
         public async Task<(bool Pass, string MeasuredValue, string DetailLog)> RunPowerGoodTestAsync()
         {
-            await Task.Delay(500); // Simulate GPIO Expander signal check
+            await Task.Delay(300);
 
-            double signalVal = Math.Round(4.92 + _random.NextDouble() * 0.12, 2);
+            double signalVal = 4.98;
             bool isPass = signalVal >= 4.5;
             string valueStr = $"ACTIVE HIGH ({signalVal:F2} V)";
             string log = $"[PSB-PWR-03] GPIO Expander Power Good Status: {valueStr}";

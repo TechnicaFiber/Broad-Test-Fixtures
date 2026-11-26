@@ -8,8 +8,13 @@ namespace BoardlyApp
         private System.ComponentModel.IContainer components = null;
 
         private Panel panelHeader;
+        private FlowLayoutPanel flowHeader;
         private Label lblAppTitle;
-        private Button btnFlashOs;
+        private Label lblComPortTag;
+        private ComboBox cmbComPorts;
+        private Button btnRefreshCom;
+        private Button btnConnectSerial;
+        private Label lblComStatus;
 
         private Panel panelConnection;
         private Label lblDirectModeNotice;
@@ -32,6 +37,7 @@ namespace BoardlyApp
         private TableLayoutPanel panelControlButtons;
         private Button btnStartTest;
         private Button btnClearResults;
+        private Button btnSaveResult;
         private Button btnAbortTest;
         private Button btnPauseTest;
 
@@ -49,8 +55,13 @@ namespace BoardlyApp
         private void InitializeComponent()
         {
             this.panelHeader = new Panel();
+            this.flowHeader = new FlowLayoutPanel();
             this.lblAppTitle = new Label();
-            this.btnFlashOs = new Button();
+            this.lblComPortTag = new Label();
+            this.cmbComPorts = new ComboBox();
+            this.btnRefreshCom = new Button();
+            this.btnConnectSerial = new Button();
+            this.lblComStatus = new Label();
 
             this.panelConnection = new Panel();
             this.lblDirectModeNotice = new Label();
@@ -73,6 +84,7 @@ namespace BoardlyApp
             this.panelControlButtons = new TableLayoutPanel();
             this.btnStartTest = new Button();
             this.btnClearResults = new Button();
+            this.btnSaveResult = new Button();
             this.btnAbortTest = new Button();
             this.btnPauseTest = new Button();
 
@@ -90,27 +102,73 @@ namespace BoardlyApp
             this.panelHeader.Height = 45;
             this.panelHeader.BackColor = Color.FromArgb(50, 50, 50);
 
-            this.lblAppTitle.Text = "Automated Board Tester Application";
+            // Flow Header Panel for Auto-Alignment
+            this.flowHeader.Dock = DockStyle.Fill;
+            this.flowHeader.BackColor = Color.FromArgb(50, 50, 50);
+            this.flowHeader.WrapContents = false;
+            this.flowHeader.Padding = new Padding(10, 8, 10, 6);
+            this.flowHeader.AutoScroll = false;
+
+            // 1. App Title
+            this.lblAppTitle.Text = "Board Tester";
             this.lblAppTitle.ForeColor = Color.White;
-            this.lblAppTitle.Font = new Font("Segoe UI", 13F, FontStyle.Bold);
-            this.lblAppTitle.Location = new Point(15, 8);
+            this.lblAppTitle.Font = new Font("Segoe UI", 11.5F, FontStyle.Bold);
+            this.lblAppTitle.Margin = new Padding(0, 3, 20, 0);
             this.lblAppTitle.AutoSize = true;
 
-            // Flash OS Button
-            this.btnFlashOs.Text = "Flash Linux OS Image";
-            this.btnFlashOs.BackColor = Color.FromArgb(0, 102, 204);
-            this.btnFlashOs.ForeColor = Color.White;
-            this.btnFlashOs.FlatStyle = FlatStyle.Flat;
-            this.btnFlashOs.FlatAppearance.BorderSize = 0;
-            this.btnFlashOs.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
-            this.btnFlashOs.Size = new Size(170, 30);
-            this.btnFlashOs.Location = new Point(905, 7);
-            this.btnFlashOs.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            this.btnFlashOs.Cursor = Cursors.Hand;
-            this.btnFlashOs.Click += new System.EventHandler(this.btnFlashOs_Click);
+            // 2. COM Port Tag Label
+            this.lblComPortTag.Text = "COM Port:";
+            this.lblComPortTag.ForeColor = Color.White;
+            this.lblComPortTag.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            this.lblComPortTag.Margin = new Padding(0, 5, 5, 0);
+            this.lblComPortTag.AutoSize = true;
 
-            this.panelHeader.Controls.Add(this.lblAppTitle);
-            this.panelHeader.Controls.Add(this.btnFlashOs);
+            // 3. COM Port Dropdown
+            this.cmbComPorts.Size = new Size(110, 26);
+            this.cmbComPorts.Margin = new Padding(0, 1, 10, 0);
+            this.cmbComPorts.DropDownStyle = ComboBoxStyle.DropDownList;
+            this.cmbComPorts.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+
+            // 4. Refresh COM Button
+            this.btnRefreshCom.Text = "Refresh";
+            this.btnRefreshCom.BackColor = Color.FromArgb(80, 80, 80);
+            this.btnRefreshCom.ForeColor = Color.White;
+            this.btnRefreshCom.FlatStyle = FlatStyle.Flat;
+            this.btnRefreshCom.FlatAppearance.BorderSize = 0;
+            this.btnRefreshCom.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            this.btnRefreshCom.Size = new Size(80, 27);
+            this.btnRefreshCom.Margin = new Padding(0, 0, 10, 0);
+            this.btnRefreshCom.Cursor = Cursors.Hand;
+            this.btnRefreshCom.Click += new System.EventHandler(this.btnRefreshCom_Click);
+
+            // 5. Connect / Disconnect Button (110px width so "Disconnect" never truncates!)
+            this.btnConnectSerial.Text = "Connect";
+            this.btnConnectSerial.BackColor = Color.FromArgb(40, 167, 69);
+            this.btnConnectSerial.ForeColor = Color.White;
+            this.btnConnectSerial.FlatStyle = FlatStyle.Flat;
+            this.btnConnectSerial.FlatAppearance.BorderSize = 0;
+            this.btnConnectSerial.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            this.btnConnectSerial.Size = new Size(110, 27);
+            this.btnConnectSerial.Margin = new Padding(0, 0, 12, 0);
+            this.btnConnectSerial.Cursor = Cursors.Hand;
+            this.btnConnectSerial.Click += new System.EventHandler(this.btnConnectSerial_Click);
+
+            // 6. COM Status Label
+            this.lblComStatus.Text = "● Disconnected";
+            this.lblComStatus.ForeColor = Color.LightGray;
+            this.lblComStatus.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
+            this.lblComStatus.Margin = new Padding(0, 5, 20, 0);
+            this.lblComStatus.AutoSize = true;
+
+            // Add Controls in Sequential Order to Flow Layout
+            this.flowHeader.Controls.Add(this.lblAppTitle);
+            this.flowHeader.Controls.Add(this.lblComPortTag);
+            this.flowHeader.Controls.Add(this.cmbComPorts);
+            this.flowHeader.Controls.Add(this.btnRefreshCom);
+            this.flowHeader.Controls.Add(this.btnConnectSerial);
+            this.flowHeader.Controls.Add(this.lblComStatus);
+
+            this.panelHeader.Controls.Add(this.flowHeader);
 
             // Panel Connection Strip
             this.panelConnection.Dock = DockStyle.Top;
@@ -140,7 +198,7 @@ namespace BoardlyApp
             this.tabControlBoards.Font = new Font("Segoe UI", 9.5F, FontStyle.Regular);
             this.tabControlBoards.SelectedIndexChanged += new System.EventHandler(this.tabControlBoards_SelectedIndexChanged);
 
-            this.tabDebixBoard.Text = "i.MX8 Debix Board";
+            this.tabDebixBoard.Text = "Raspberry Pi CM4";
             this.tabRelayBoard.Text = "Relay Board";
             this.tabStm32Board.Text = "Relay Control Board";
             this.tabPowerSupplyBoard.Text = "Power Supply Board";
@@ -180,17 +238,18 @@ namespace BoardlyApp
             this.panelControlButtons.Dock = DockStyle.Bottom;
             this.panelControlButtons.Height = 65;
             this.panelControlButtons.BackColor = Color.FromArgb(245, 245, 245);
-            this.panelControlButtons.ColumnCount = 4;
+            this.panelControlButtons.ColumnCount = 5;
             this.panelControlButtons.RowCount = 1;
-            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
-            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25F));
+            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
+            this.panelControlButtons.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 20F));
             this.panelControlButtons.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
             this.panelControlButtons.Padding = new Padding(15, 8, 15, 8);
 
             Font btnFont = new Font("Segoe UI", 10.5F, FontStyle.Regular);
-            Size btnSize = new Size(180, 42);
+            Size btnSize = new Size(160, 42);
 
             this.btnStartTest.Text = "Start Test";
             this.btnStartTest.Size = btnSize;
@@ -205,6 +264,14 @@ namespace BoardlyApp
             this.btnClearResults.Font = btnFont;
             this.btnClearResults.UseVisualStyleBackColor = true;
             this.btnClearResults.Click += new System.EventHandler(this.btnClearResults_Click);
+
+            this.btnSaveResult.Text = "Save Result";
+            this.btnSaveResult.Size = btnSize;
+            this.btnSaveResult.Anchor = AnchorStyles.None;
+            this.btnSaveResult.Font = btnFont;
+            this.btnSaveResult.Enabled = false;
+            this.btnSaveResult.UseVisualStyleBackColor = true;
+            this.btnSaveResult.Click += new System.EventHandler(this.btnSaveResult_Click);
 
             this.btnAbortTest.Text = "Abort Test";
             this.btnAbortTest.Size = btnSize;
@@ -224,8 +291,9 @@ namespace BoardlyApp
 
             this.panelControlButtons.Controls.Add(this.btnStartTest, 0, 0);
             this.panelControlButtons.Controls.Add(this.btnClearResults, 1, 0);
-            this.panelControlButtons.Controls.Add(this.btnAbortTest, 2, 0);
+            this.panelControlButtons.Controls.Add(this.btnSaveResult, 2, 0);
             this.panelControlButtons.Controls.Add(this.btnPauseTest, 3, 0);
+            this.panelControlButtons.Controls.Add(this.btnAbortTest, 4, 0);
 
             // Log Console
             this.txtLogConsole.Dock = DockStyle.Bottom;

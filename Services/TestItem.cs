@@ -20,6 +20,8 @@ namespace BoardlyApp.Services
         Rs232Serial,
         PowerCheck,
         RelayContact,
-        RelayGpio
+        RelayGpio,
+        Stm32Flashing,
+        UartLoopback
     }
 }

@@ -15,30 +15,28 @@ namespace BoardlyApp.Services
         public bool ResetAfterFlash { get; set; } = true;
     }
 
-    public class Imx8DeploymentConfig
+    public class RpiCm4DeploymentConfig
     {
-        public string BoardIpAddress { get; set; } = "192.168.1.50";
+        public string BoardIpAddress { get; set; } = "192.188.0.187";
         public int SshPort { get; set; } = 22;
         public string SshUsername { get; set; } = "root";
         public string SshPassword { get; set; } = "";
         public string TargetLinuxDirectory { get; set; } = "/opt/frmc/";
         public string LinuxServiceName { get; set; } = "frmc.service";
-        public string ReleasePackagePath { get; set; } = @"Firmware\iMX8\FRMC_Release.zip";
+        public string ReleasePackagePath { get; set; } = @"Firmware\RpiCM4\FRMC_Release.zip";
     }
 
-    public class Imx8OsConfig
+    public class RpiCm4OsConfig
     {
-        public string NxpUuuToolPath { get; set; } = @"Tools\uuu.exe";
-        public string BootloaderBinPath { get; set; } = @"Firmware\iMX8\DEBIX_bootloader.bin";
-        public string DebianOsImagePath { get; set; } = @"Firmware\iMX8\debian_imx8_frmc_release.img";
-        public string FrmcPartitionImagePath { get; set; } = @"Firmware\iMX8\frmc_app.img";
+        public string RpiBootToolPath { get; set; } = @"Tools\rpiboot\rpiboot.exe";
+        public string RaspberryPiOsImagePath { get; set; } = @"Firmware\RpiCM4\raspberry_pi_debian_frmc.img";
     }
 
     public class AppFirmwareConfig
     {
         public Stm32Config Stm32Flashing { get; set; } = new Stm32Config();
-        public Imx8DeploymentConfig Imx8Deployment { get; set; } = new Imx8DeploymentConfig();
-        public Imx8OsConfig Imx8OsFlashing { get; set; } = new Imx8OsConfig();
+        public RpiCm4DeploymentConfig RpiCm4Deployment { get; set; } = new RpiCm4DeploymentConfig();
+        public RpiCm4OsConfig RpiCm4OsFlashing { get; set; } = new RpiCm4OsConfig();
     }
 
     public static class FirmwareConfigService

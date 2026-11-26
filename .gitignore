@@ -361,3 +361,13 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+Firmware/**/*.img
+Firmware/**/*.wic
+Firmware/**/*.bin
+
+*.wic
+*.img
+*.iso
+Firmware/iMX8/
+Firmware/RpiCM4/
+Firmware/RpiCM4WithSharedDHCP/

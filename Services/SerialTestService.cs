@@ -21,7 +21,6 @@ namespace BoardlyApp.Services
             }
 
             // If COM ports exist, attempt sending "HellofromDebix" and reading back
-            bool portPass = false;
             string lastError = "";
 
             // Determine target COM port based on connector (SBC-COM-01 -> COM15 / Channel A, SBC-COM-02 -> COM16 / Channel B)
@@ -51,7 +50,6 @@ namespace BoardlyApp.Services
 
                         if (recStr != null && recStr.Contains("HellofromDebix"))
                         {
-                            portPass = true;
                             string val = $"{portName} (115200 Baud Pass)";
                             string detail = $"[{connectorId}] {portType} Serial Loopback Test: PASS - Sent='{sendStr}', Received='{recStr}' on {portName}";
                             return (true, val, detail);
