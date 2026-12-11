@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -23,7 +24,7 @@ namespace BoardlyApp
 
         private readonly AppFirmwareConfig _appConfig;
         private readonly Stm32FlashService _stm32FlashService;
-        private readonly RpiCm4FlashService _rpiCm4FlashService;
+        private RpiCm4FlashService _rpiCm4FlashService;
         private readonly PdfReportService _pdfService;
 
         private CancellationTokenSource? _cts;
@@ -60,6 +61,7 @@ namespace BoardlyApp
             _pdfService = new PdfReportService();
 
             PopulateComPorts();
+            PopulateBoardVersions();
             InitializeTestItems();
             if (tabControlBoards.TabPages.Count > 0)
             {
@@ -98,6 +100,57 @@ namespace BoardlyApp
                 {
                     cmbComPorts.SelectedIndex = 0;
                 }
+            }
+        }
+
+        private void PopulateBoardVersions()
+        {
+            if (this.InvokeRequired)
+            {
+                this.Invoke(new Action(PopulateBoardVersions));
+                return;
+            }
+
+            cmbBoardVersion.Items.Clear();
+
+            if (_appConfig?.BoardVersions == null || _appConfig.BoardVersions.Count == 0)
+            {
+                LogError("No board versions defined in firmware_config.json.");
+                return;
+            }
+
+            foreach (var profile in _appConfig.BoardVersions)
+            {
+                cmbBoardVersion.Items.Add(profile);
+            }
+
+            // Select saved version from config, or default to first
+            var selected = _appConfig.BoardVersions.FirstOrDefault(v => v.Id.Equals(_appConfig.SelectedVersion, StringComparison.OrdinalIgnoreCase))
+                           ?? _appConfig.BoardVersions.FirstOrDefault();
+
+            if (selected != null)
+            {
+                cmbBoardVersion.SelectedItem = selected;
+            }
+        }
+
+        private void cmbBoardVersion_SelectedIndexChanged(object? sender, EventArgs e)
+        {
+            if (cmbBoardVersion.SelectedItem is BoardVersionProfile profile)
+            {
+                _appConfig.SelectedVersion = profile.Id;
+                _appConfig.RpiCm4OsFlashing.RaspberryPiOsImagePath = profile.ImagePath;
+                _appConfig.RpiCm4Deployment.TargetLinuxDirectory = profile.TargetLinuxDirectory;
+
+                // Re-initialize flasher service with active configuration
+                _rpiCm4FlashService = new RpiCm4FlashService(_appConfig.RpiCm4Deployment, _appConfig.RpiCm4OsFlashing);
+
+                // Persist selection
+                FirmwareConfigService.SaveConfig(_appConfig);
+
+                LogInfo($"[Hardware Profile] Selected: {profile.DisplayName}");
+                LogInfo($"[Flashing Image]   {profile.ImagePath}");
+                LogInfo($"[Deploy Target]    {profile.TargetLinuxDirectory} (SSD Storage: {(profile.HasSsd ? "Enabled" : "Disabled")})");
             }
         }
 
@@ -636,15 +689,28 @@ namespace BoardlyApp
             }
 
             // Step 1: Connector Setup Guidance Popup
+            var activeProfile = cmbBoardVersion.SelectedItem as BoardVersionProfile;
+            bool isLiteMicroSd = activeProfile != null &&
+                                 string.Equals(activeProfile.CarrierType, "NewCarrierLite", StringComparison.OrdinalIgnoreCase);
+
             string boardName = tabControlBoards.SelectedTab != null ? tabControlBoards.SelectedTab.Text : "Selected Board";
             List<string> connectorChecklist = new List<string>();
 
             if (tabControlBoards.SelectedTab == tabDebixBoard)
             {
-                connectorChecklist.Add("Power & USB: USB-C cable connected from CM4 board to Laptop");
-                connectorChecklist.Add("Ethernet: 2 Ethernet cables connected from board to router");
-                connectorChecklist.Add("Serial: USB to RS232 cable connected");
-                connectorChecklist.Add("Boot Mode: BOOT switch / jumper set to ON (for flashing)");
+                if (isLiteMicroSd)
+                {
+                    connectorChecklist.Add("MicroSD Card: Inserted into PC MicroSD / USB Card Reader (selected in next step)");
+                    connectorChecklist.Add("Carrier Board: NAS Board + CM4 Lite + 128GB M.2 NVMe SSD installed (BOOT switch OFF)");
+                    connectorChecklist.Add("Ethernet & Serial: Ready to connect after MicroSD flashing completes");
+                }
+                else
+                {
+                    connectorChecklist.Add("Power & USB: USB-C cable connected from CM4 board to Laptop");
+                    connectorChecklist.Add("Ethernet: 2 Ethernet cables connected from board to router");
+                    connectorChecklist.Add("Serial: USB to RS232 cable connected");
+                    connectorChecklist.Add("Boot Mode: BOOT switch / jumper set to ON (for flashing)");
+                }
             }
             else if (tabControlBoards.SelectedTab == tabRelayBoard || tabControlBoards.SelectedTab == tabStm32Board)
             {
@@ -666,6 +732,23 @@ namespace BoardlyApp
                 }
             }
 
+            PhysicalDiskInfo? selectedMicroSdDisk = null;
+            if (tabControlBoards.SelectedTab == tabDebixBoard && isLiteMicroSd)
+            {
+                using var sdDialog = new MicroSdSelectionForm(
+                    activeProfile!.DisplayName,
+                    activeProfile.ImagePath,
+                    () => _rpiCm4FlashService.GetRemovableDisks());
+
+                if (sdDialog.ShowDialog(this) != DialogResult.OK || sdDialog.SelectedDisk == null)
+                {
+                    LogInfo($"Operator cancelled MicroSD drive selection for {activeProfile.DisplayName}.");
+                    return;
+                }
+
+                selectedMicroSdDisk = sdDialog.SelectedDisk;
+            }
+
             _cts = new CancellationTokenSource();
             btnStartTest.Enabled = false;
             btnSaveResult.Enabled = false;
@@ -679,11 +762,23 @@ namespace BoardlyApp
                 // Step 2: Automated Pre-Test Flashing Phase
                 if (tabControlBoards.SelectedTab == tabDebixBoard)
                 {
-                    LogInfo("Executing Automated 1-Go Linux OS & FRMC Release Flashing on Raspberry Pi CM4...");
-                    var flashResult = await _rpiCm4FlashService.FlashUnifiedOsAndFrmcAsync(logMsg => LogInfo(logMsg));
+                    string profileName = activeProfile?.DisplayName ?? "Raspberry Pi CM4";
+
+                    RpiCm4FlashResult flashResult;
+                    if (isLiteMicroSd && selectedMicroSdDisk != null)
+                    {
+                        LogInfo($"Executing Direct MicroSD Flashing for [{profileName}] -> {selectedMicroSdDisk}...");
+                        flashResult = await _rpiCm4FlashService.FlashMicroSdAsync(selectedMicroSdDisk.DeviceId, logMsg => LogInfo(logMsg));
+                    }
+                    else
+                    {
+                        LogInfo($"Executing Automated 1-Go Linux OS Flashing for [{profileName}]...");
+                        flashResult = await _rpiCm4FlashService.FlashUnifiedOsAndFrmcAsync(logMsg => LogInfo(logMsg));
+                    }
+
                     if (!flashResult.Success)
                     {
-                        LogError($"Raspberry Pi CM4 OS & FRMC Flashing failed: {flashResult.ErrorMessage}");
+                        LogError($"[{profileName}] Flashing failed: {flashResult.ErrorMessage}");
                         btnStartTest.Enabled = true;
                         btnAbortTest.Enabled = false;
                         btnPauseTest.Enabled = false;
@@ -692,20 +787,32 @@ namespace BoardlyApp
                     }
                     else
                     {
-                        LogInfo("[RPi CM4 Success] Raspberry Pi CM4 Debian OS + FRMC Flashed Successfully!");
+                        LogInfo($"[RPi CM4 Success] [{profileName}] Debian OS Flashed Successfully!");
+
+                        string promptBody = isLiteMicroSd
+                            ? $"Raspberry Pi CM4 Lite MicroSD Flashing Complete for:\n{profileName}\n\n" +
+                              "Please complete the following hardware steps before continuing:\n\n" +
+                              "1. Safely remove the MicroSD card from your PC card reader.\n" +
+                              "2. Insert the MicroSD card into the NAS Carrier Board MicroSD slot (ensure BOOT switch is OFF and 128GB SSD is installed).\n" +
+                              "3. Connect both Ethernet cables, USB to RS232 cable, and USB pendrive.\n" +
+                              "4. Power ON the board and wait 20 seconds for Debian Linux to boot from MicroSD.\n" +
+                              "5. Verify that the board and laptop IP addresses are in the same subnet series (e.g., 192.168.1.x).\n\n" +
+                              "Click OK to proceed with Ethernet and USB tests."
+                            : $"Raspberry Pi CM4 OS Flashing Complete for:\n{profileName}\n\n" +
+                              "Please complete the following hardware steps before continuing:\n\n" +
+                              "1. Power OFF the board.\n" +
+                              "2. Set the BOOT switch / jumper to OFF (Normal eMMC Boot).\n" +
+                              "3. Connect the USB-C cable from the CM4 board to the laptop for power and data.\n" +
+                              "4. Connect both Ethernet cables from the board to the laptop for the test.\n" +
+                              "5. Connect the USB to RS232 cable and the USB pendrive.\n" +
+                              "6. Power ON the board and wait 15 seconds for Debian Linux to boot up.\n" +
+                              "7. Verify that the board and laptop IP addresses are in the same subnet series (e.g., 192.168.1.x).\n\n" +
+                              "Click OK to proceed with Ethernet and USB tests.";
+
                         Action showPromptAction = () =>
                         {
                             MessageBox.Show(this,
-                                "Raspberry Pi CM4 OS Flashing Complete!\n\n" +
-                                "Please complete the following hardware steps before continuing:\n\n" +
-                                "1. Power OFF the board.\n" +
-                                "2. Set the BOOT switch / jumper to OFF (Normal eMMC Boot).\n" +
-                                "3. Connect the USB-C cable from the CM4 board to the laptop for power and data.\n" +
-                                "4. Connect both Ethernet cables from the board to the laptop for the test.\n" +
-                                "5. Connect the USB to RS232 cable and the USB pendrive.\n" +
-                                "6. Power ON the board and wait 15 seconds for Debian Linux to boot up.\n" +
-                                "7. Verify that the board and laptop IP addresses are in the same subnet series (e.g., 192.188.0.x).\n\n" +
-                                "Click OK to proceed with Ethernet and USB tests.",
+                                promptBody,
                                 "Raspberry Pi CM4 Boot Mode Instructions",
                                 MessageBoxButtons.OK,
                                 MessageBoxIcon.Information);

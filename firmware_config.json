@@ -1,4 +1,34 @@
 {
+  "SelectedVersion": "Version 2",
+  "BoardVersions": [
+    {
+      "Id": "Version 1",
+      "DisplayName": "Version 1: Old Board (Dual ETH + 16GB eMMC)",
+      "CarrierType": "OldCarrier",
+      "ImagePath": "Firmware\\Version 1\\OldCarrierBoard_16GBeMMc.img",
+      "TargetLinuxDirectory": "/opt/frmc/",
+      "HasSsd": false,
+      "Description": "Waveshare Dual ETH Base + CM4 16GB eMMC, runs in /opt/frmc, No SSD"
+    },
+    {
+      "Id": "Version 2",
+      "DisplayName": "Version 2: New Board (16GB eMMC + 128GB SSD)",
+      "CarrierType": "NewCarrier",
+      "ImagePath": "Firmware\\Version 2\\NewCarrierBoard_16GBeMMc.img",
+      "TargetLinuxDirectory": "/data/frmc/",
+      "HasSsd": true,
+      "Description": "Waveshare Rev 1.3 NVMe NAS + CM4 16GB eMMC + 128GB SSD (/data)"
+    },
+    {
+      "Id": "Version 3",
+      "DisplayName": "Version 3: New Board (CM4 Lite MicroSD + 128GB SSD)",
+      "CarrierType": "NewCarrierLite",
+      "ImagePath": "Firmware\\Version 3\\NewCarrierBoard_LiteMicroSDCard.img",
+      "TargetLinuxDirectory": "/data/frmc/",
+      "HasSsd": true,
+      "Description": "Waveshare Rev 1.3 NVMe NAS + CM4 Lite + MicroSD + 128GB SSD (/data)"
+    }
+  ],
   "Stm32Flashing": {
     "CliToolPath": "Tools\\STM32CubeProgrammer\\STM32_Programmer_CLI.exe",
     "FirmwareHexPath": "Firmware\\STM32\\TEST_BOARD.elf",
@@ -8,17 +38,17 @@
     "VerifyAfterFlash": true,
     "ResetAfterFlash": true
   },
-    "RpiCm4Deployment": {
-        "BoardIpAddress": "192.168.1.50",
-        "SshPort": 22,
-        "SshUsername": "admin",
-        "SshPassword": "sinnov8",
-        "TargetLinuxDirectory": "/opt/frmc/",
-        "LinuxServiceName": "frmc.service",
-        "ReleasePackagePath": "Firmware\\RpiCM4\\FRMC_Release.zip"
-    },
+  "RpiCm4Deployment": {
+    "BoardIpAddress": "192.168.1.50",
+    "SshPort": 22,
+    "SshUsername": "admin",
+    "SshPassword": "sinnov8",
+    "TargetLinuxDirectory": "/data/frmc/",
+    "LinuxServiceName": "frmc.service",
+    "ReleasePackagePath": "Firmware\\FRMC_Release.zip"
+  },
   "RpiCm4OsFlashing": {
     "RpiBootToolPath": "Tools\\rpiboot\\rpiboot.exe",
-    "RaspberryPiOsImagePath": "Firmware\\RpiCM4\\raspberry_pi_debian_frmc.img"
+    "RaspberryPiOsImagePath": "Firmware\\Version 2\\NewCarrierBoard_16GBeMMc.img"
   }
 }

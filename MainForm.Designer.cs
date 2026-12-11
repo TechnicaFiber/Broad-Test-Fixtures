@@ -15,6 +15,8 @@ namespace BoardlyApp
         private Button btnRefreshCom;
         private Button btnConnectSerial;
         private Label lblComStatus;
+        private Label lblBoardVersion;
+        private ComboBox cmbBoardVersion;
 
         private Panel panelConnection;
         private Label lblDirectModeNotice;
@@ -62,6 +64,8 @@ namespace BoardlyApp
             this.btnRefreshCom = new Button();
             this.btnConnectSerial = new Button();
             this.lblComStatus = new Label();
+            this.lblBoardVersion = new Label();
+            this.cmbBoardVersion = new ComboBox();
 
             this.panelConnection = new Panel();
             this.lblDirectModeNotice = new Label();
@@ -92,8 +96,8 @@ namespace BoardlyApp
 
             // Form Properties
             this.Text = "Automated Board Tester Application";
-            this.Size = new Size(1100, 750);
-            this.MinimumSize = new Size(1000, 680);
+            this.Size = new Size(1250, 750);
+            this.MinimumSize = new Size(1100, 680);
             this.StartPosition = FormStartPosition.CenterScreen;
             this.BackColor = Color.FromArgb(245, 245, 245);
 
@@ -160,6 +164,20 @@ namespace BoardlyApp
             this.lblComStatus.Margin = new Padding(0, 5, 20, 0);
             this.lblComStatus.AutoSize = true;
 
+            // 7. Board Version Tag
+            this.lblBoardVersion.Text = "Board Version:";
+            this.lblBoardVersion.ForeColor = Color.White;
+            this.lblBoardVersion.Font = new Font("Segoe UI", 9F, FontStyle.Bold);
+            this.lblBoardVersion.Margin = new Padding(15, 5, 5, 0);
+            this.lblBoardVersion.AutoSize = true;
+
+            // 8. Board Version Dropdown
+            this.cmbBoardVersion.Size = new Size(340, 26);
+            this.cmbBoardVersion.Margin = new Padding(0, 1, 10, 0);
+            this.cmbBoardVersion.DropDownStyle = ComboBoxStyle.DropDownList;
+            this.cmbBoardVersion.Font = new Font("Segoe UI", 9F, FontStyle.Regular);
+            this.cmbBoardVersion.SelectedIndexChanged += new System.EventHandler(this.cmbBoardVersion_SelectedIndexChanged);
+
             // Add Controls in Sequential Order to Flow Layout
             this.flowHeader.Controls.Add(this.lblAppTitle);
             this.flowHeader.Controls.Add(this.lblComPortTag);
@@ -167,6 +185,8 @@ namespace BoardlyApp
             this.flowHeader.Controls.Add(this.btnRefreshCom);
             this.flowHeader.Controls.Add(this.btnConnectSerial);
             this.flowHeader.Controls.Add(this.lblComStatus);
+            this.flowHeader.Controls.Add(this.lblBoardVersion);
+            this.flowHeader.Controls.Add(this.cmbBoardVersion);
 
             this.panelHeader.Controls.Add(this.flowHeader);
 

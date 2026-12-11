@@ -23,7 +23,18 @@ namespace BoardlyApp.Services
         public string DeviceId { get; set; } = string.Empty;
         public string Caption { get; set; } = string.Empty;
         public string InterfaceType { get; set; } = string.Empty;
+        public string MediaType { get; set; } = string.Empty;
+        public string DriveLetters { get; set; } = string.Empty;
         public long Size { get; set; }
+
+        public override string ToString()
+        {
+            string diskTag = Regex.Replace(DeviceId, @"^\\\\\.\\", "");
+            string letters = string.IsNullOrWhiteSpace(DriveLetters) ? "No drive letter" : DriveLetters;
+            double sizeGb = Size / (1024.0 * 1024 * 1024);
+            string media = string.IsNullOrWhiteSpace(MediaType) ? InterfaceType : MediaType;
+            return $"{diskTag} [{letters}] - {Caption} ({sizeGb:F1} GB, {media})";
+        }
     }
 
     public class RpiCm4FlashService
@@ -133,16 +144,180 @@ namespace BoardlyApp.Services
             return localPath;
         }
 
+        /// <summary>
+        /// Lists removable / USB drives suitable for Version 3 MicroSD flashing (always excludes PhysicalDrive0).
+        /// </summary>
+        public List<PhysicalDiskInfo> GetRemovableDisks()
+        {
+            var result = new List<PhysicalDiskInfo>();
+            foreach (var disk in QueryPhysicalDisks())
+            {
+                if (string.IsNullOrWhiteSpace(disk.DeviceId) ||
+                    disk.DeviceId.Equals(@"\\.\PHYSICALDRIVE0", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                bool isRemovable = disk.MediaType.Contains("Removable", StringComparison.OrdinalIgnoreCase) ||
+                                   disk.InterfaceType.Equals("USB", StringComparison.OrdinalIgnoreCase) ||
+                                   disk.InterfaceType.Equals("SD", StringComparison.OrdinalIgnoreCase);
+
+                if (isRemovable && disk.Size >= 4L * 1024 * 1024 * 1024)
+                {
+                    result.Add(disk);
+                }
+            }
+            return result;
+        }
+
+        private bool TryResolveMasterImage(Action<string>? logCallback, out string osImagePath, out FileInfo? imgInfo, out string errorMessage)
+        {
+            osImagePath = ResolvePath(_osConfig.RaspberryPiOsImagePath);
+            imgInfo = null;
+            errorMessage = string.Empty;
+
+            logCallback?.Invoke($"[RPi CM4 Flasher] OS Master Image: {osImagePath}");
+
+            // Only probe legacy fallback names for non-Version-3 profiles so V3 never flashes a wrong eMMC image silently.
+            if (!File.Exists(osImagePath) &&
+                !_osConfig.RaspberryPiOsImagePath.Contains("Version 3", StringComparison.OrdinalIgnoreCase) &&
+                !_osConfig.RaspberryPiOsImagePath.Contains("LiteMicroSD", StringComparison.OrdinalIgnoreCase))
+            {
+                var candidatePaths = new List<string>
+                {
+                    Path.Combine(Path.GetDirectoryName(osImagePath) ?? "", "golden_frmc_allinone.img"),
+                    @"D:\Board Requirement\golden_frmc_allinone.img",
+                    @"D:\Board Requirement\ReleaseBuild\Firmware\RpiCM4\raspberry_pi_debian_frmc.img",
+                    @"D:\Board Requirement\BoardlyApp\Firmware\RpiCM4\raspberry_pi_debian_frmc.img"
+                };
+
+                foreach (var cPath in candidatePaths)
+                {
+                    if (File.Exists(cPath))
+                    {
+                        osImagePath = cPath;
+                        break;
+                    }
+                }
+            }
+
+            if (!File.Exists(osImagePath))
+            {
+                errorMessage = $"OS Image file not found at '{osImagePath}'";
+                logCallback?.Invoke($"[RPi CM4 Error] {errorMessage}");
+                return false;
+            }
+
+            imgInfo = new FileInfo(osImagePath);
+            logCallback?.Invoke($"[RPi CM4 Flasher] Master Image Size: {imgInfo.Length / (1024 * 1024):N0} MB ({imgInfo.Length / (1024.0 * 1024 * 1024):F2} GB)");
+            return true;
+        }
+
+        private static async Task<RpiCm4FlashResult> FlashResolvedImageToDiskAsync(
+            string osImagePath,
+            FileInfo imgInfo,
+            PhysicalDiskInfo targetDisk,
+            string targetMediaLabel,
+            Action<string>? logCallback)
+        {
+            var result = new RpiCm4FlashResult();
+
+            if (targetDisk.DeviceId.Equals(@"\\.\PHYSICALDRIVE0", StringComparison.OrdinalIgnoreCase))
+            {
+                result.Success = false;
+                result.ErrorMessage = "Safety error: Refusing to write to internal OS drive (PhysicalDrive0)!";
+                logCallback?.Invoke($"[RPi CM4 Flasher Error] {result.ErrorMessage}");
+                return result;
+            }
+
+            logCallback?.Invoke($"[RPi CM4 Flasher] Identified Target {targetMediaLabel}: {targetDisk.Caption} [{targetDisk.DeviceId}] ({targetDisk.Size / (1024.0 * 1024 * 1024):F1} GB)");
+
+            int diskNum = 0;
+            var matchDisk = Regex.Match(targetDisk.DeviceId, @"\d+$");
+            if (matchDisk.Success && int.TryParse(matchDisk.Value, out diskNum) && diskNum > 0)
+            {
+                DismountVolumesForDisk(diskNum, logCallback);
+                CleanDiskWithDiskpart(diskNum, logCallback);
+                await Task.Delay(1000);
+                DismountVolumesForDisk(diskNum, logCallback);
+            }
+            else
+            {
+                DismountPartitionsOnDisk(targetDisk.DeviceId, logCallback);
+            }
+
+            logCallback?.Invoke($"[RPi CM4 Flasher] Starting raw sector write to {targetMediaLabel}...");
+            bool writeSuccess = await WriteImageToDiskAsync(osImagePath, targetDisk.DeviceId, imgInfo.Length, diskNum, logCallback);
+
+            if (!writeSuccess)
+            {
+                result.Success = false;
+                result.ErrorMessage = $"Failed to complete raw write to physical {targetMediaLabel} drive.";
+                return result;
+            }
+
+            result.Success = true;
+            result.OutputLog = $"SUCCESS: Raspberry Pi CM4 {targetMediaLabel} Flashing Completed!";
+            logCallback?.Invoke($"[RPi CM4 Flasher] 100% Complete! Master Image safely written & flushed to {targetMediaLabel}.");
+            return result;
+        }
+
+        /// <summary>
+        /// Version 3 (CM4 Lite): Directly flashes the configured .img onto the user-selected removable MicroSD drive (no rpiboot).
+        /// </summary>
+        public async Task<RpiCm4FlashResult> FlashMicroSdAsync(string targetDiskDeviceId, Action<string>? logCallback = null)
+        {
+            return await Task.Run(async () =>
+            {
+                var result = new RpiCm4FlashResult();
+
+                if (!TryResolveMasterImage(logCallback, out string osImagePath, out FileInfo? imgInfo, out string imgErr) || imgInfo == null)
+                {
+                    result.Success = false;
+                    result.ErrorMessage = imgErr;
+                    return result;
+                }
+
+                try
+                {
+                    var removable = GetRemovableDisks();
+                    var targetDisk = removable.Find(d => d.DeviceId.Equals(targetDiskDeviceId, StringComparison.OrdinalIgnoreCase));
+                    if (targetDisk == null)
+                    {
+                        result.Success = false;
+                        result.ErrorMessage = $"Selected MicroSD drive '{targetDiskDeviceId}' is no longer connected or is not a valid removable drive.";
+                        logCallback?.Invoke($"[RPi CM4 Flasher Error] {result.ErrorMessage}");
+                        return result;
+                    }
+
+                    if (imgInfo.Length > targetDisk.Size)
+                    {
+                        result.Success = false;
+                        result.ErrorMessage = $"Selected MicroSD drive ({targetDisk.Size / (1024.0 * 1024 * 1024):F1} GB) is smaller than the OS image ({imgInfo.Length / (1024.0 * 1024 * 1024):F1} GB).";
+                        logCallback?.Invoke($"[RPi CM4 Flasher Error] {result.ErrorMessage}");
+                        return result;
+                    }
+
+                    return await FlashResolvedImageToDiskAsync(osImagePath, imgInfo, targetDisk, "MicroSD", logCallback);
+                }
+                catch (Exception ex)
+                {
+                    result.Success = false;
+                    result.ErrorMessage = ex.Message;
+                    logCallback?.Invoke($"[RPi CM4 Exception] {ex.Message}");
+                    return result;
+                }
+            });
+        }
+
         public async Task<RpiCm4FlashResult> FlashUnifiedOsAndFrmcAsync(Action<string>? logCallback = null)
         {
             return await Task.Run(async () =>
             {
                 var result = new RpiCm4FlashResult();
                 string rpiBootPath = ResolvePath(_osConfig.RpiBootToolPath);
-                string osImagePath = ResolvePath(_osConfig.RaspberryPiOsImagePath);
 
                 logCallback?.Invoke($"[RPi CM4 Flasher] rpiboot Tool: {rpiBootPath}");
-                logCallback?.Invoke($"[RPi CM4 Flasher] OS Master Image: {osImagePath}");
 
                 if (!File.Exists(rpiBootPath))
                 {
@@ -152,37 +327,12 @@ namespace BoardlyApp.Services
                     return result;
                 }
 
-                if (!File.Exists(osImagePath))
-                {
-                    // Check fallback names
-                    var candidatePaths = new List<string>
-                    {
-                        Path.Combine(Path.GetDirectoryName(osImagePath) ?? "", "golden_frmc_allinone.img"),
-                        @"D:\Board Requirement\golden_frmc_allinone.img",
-                        @"D:\Board Requirement\ReleaseBuild\Firmware\RpiCM4\raspberry_pi_debian_frmc.img",
-                        @"D:\Board Requirement\BoardlyApp\Firmware\RpiCM4\raspberry_pi_debian_frmc.img"
-                    };
-
-                    foreach (var cPath in candidatePaths)
-                    {
-                        if (File.Exists(cPath))
-                        {
-                            osImagePath = cPath;
-                            break;
-                        }
-                    }
-                }
-
-                if (!File.Exists(osImagePath))
+                if (!TryResolveMasterImage(logCallback, out string osImagePath, out FileInfo? imgInfo, out string imgErr) || imgInfo == null)
                 {
                     result.Success = false;
-                    result.ErrorMessage = $"OS Image file not found at '{osImagePath}'";
-                    logCallback?.Invoke($"[RPi CM4 Error] {result.ErrorMessage}");
+                    result.ErrorMessage = imgErr;
                     return result;
                 }
-
-                var imgInfo = new FileInfo(osImagePath);
-                logCallback?.Invoke($"[RPi CM4 Flasher] Master Image Size: {imgInfo.Length / (1024 * 1024):N0} MB ({imgInfo.Length / (1024.0 * 1024 * 1024):F2} GB)");
 
                 try
                 {
@@ -280,55 +430,15 @@ namespace BoardlyApp.Services
                         return result;
                     }
 
-                    // Strict Safety Check: Never overwrite internal system disk 0
-                    if (targetDisk.DeviceId.Equals(@"\\.\PHYSICALDRIVE0", StringComparison.OrdinalIgnoreCase))
-                    {
-                        result.Success = false;
-                        result.ErrorMessage = "Safety error: Refusing to write to internal OS drive (PhysicalDrive0)!";
-                        logCallback?.Invoke($"[RPi CM4 Flasher Error] {result.ErrorMessage}");
-                        return result;
-                    }
-
-                    logCallback?.Invoke($"[RPi CM4 Flasher] Identified Target eMMC: {targetDisk.Caption} [{targetDisk.DeviceId}] ({targetDisk.Size / (1024.0 * 1024 * 1024):F1} GB)");
-
-                    // 4. Detach drive letters & remove old partition locks via DiskPart
-                    int diskNum = 0;
-                    var matchDisk = Regex.Match(targetDisk.DeviceId, @"\d+$");
-                    if (matchDisk.Success && int.TryParse(matchDisk.Value, out diskNum) && diskNum > 0)
-                    {
-                        DismountVolumesForDisk(diskNum, logCallback);
-                        CleanDiskWithDiskpart(diskNum, logCallback);
-                        await Task.Delay(1000);
-                        DismountVolumesForDisk(diskNum, logCallback);
-                    }
-                    else
-                    {
-                        DismountPartitionsOnDisk(targetDisk.DeviceId, logCallback);
-                    }
-
-                    // 5. Stream Master Image to Physical eMMC
-                    logCallback?.Invoke("[RPi CM4 Flasher] Starting raw sector write of 10 GB Universal Debian OS + FRMC Image...");
-                    bool writeSuccess = await WriteImageToDiskAsync(osImagePath, targetDisk.DeviceId, imgInfo.Length, diskNum, logCallback);
-
-                    if (!writeSuccess)
-                    {
-                        result.Success = false;
-                        result.ErrorMessage = "Failed to complete raw write to physical eMMC drive.";
-                        return result;
-                    }
-
-                    result.Success = true;
-                    result.OutputLog = "SUCCESS: Raspberry Pi CM4 eMMC 10 GB Flashing Completed!";
-                    logCallback?.Invoke("[RPi CM4 Flasher] 100% Complete! Universal Image safely written & flushed to eMMC.");
+                    return await FlashResolvedImageToDiskAsync(osImagePath, imgInfo, targetDisk, "eMMC", logCallback);
                 }
                 catch (Exception ex)
                 {
                     result.Success = false;
                     result.ErrorMessage = ex.Message;
                     logCallback?.Invoke($"[RPi CM4 Exception] {ex.Message}");
+                    return result;
                 }
-
-                return result;
             });
         }
 
@@ -340,7 +450,7 @@ namespace BoardlyApp.Services
                 var psi = new ProcessStartInfo
                 {
                     FileName = "powershell.exe",
-                    Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"Get-CimInstance Win32_DiskDrive | Select-Object DeviceID, Caption, Size, InterfaceType | ConvertTo-Json -Compress\"",
+                    Arguments = "-NoProfile -ExecutionPolicy Bypass -Command \"Get-CimInstance Win32_DiskDrive | ForEach-Object { $letters = (Get-Partition -DiskNumber $_.Index -ErrorAction SilentlyContinue | Where-Object { $_.DriveLetter -match '[A-Z]' } | ForEach-Object { $_.DriveLetter + ':' }) -join ', '; [PSCustomObject]@{ DeviceID=$_.DeviceID; Caption=$_.Caption; Size=$_.Size; InterfaceType=$_.InterfaceType; MediaType=$_.MediaType; DriveLetters=$letters } } | ConvertTo-Json -Compress\"",
                     RedirectStandardOutput = true,
                     RedirectStandardError = true,
                     UseShellExecute = false,
@@ -376,13 +486,23 @@ namespace BoardlyApp.Services
             string id = elem.TryGetProperty("DeviceID", out var pId) ? pId.GetString() ?? "" : "";
             string cap = elem.TryGetProperty("Caption", out var pCap) ? pCap.GetString() ?? "" : "";
             string iface = elem.TryGetProperty("InterfaceType", out var pIf) ? pIf.GetString() ?? "" : "";
+            string media = elem.TryGetProperty("MediaType", out var pMd) ? pMd.GetString() ?? "" : "";
+            string letters = elem.TryGetProperty("DriveLetters", out var pDr) ? pDr.GetString() ?? "" : "";
             long size = 0;
             if (elem.TryGetProperty("Size", out var pSz))
             {
                 if (pSz.ValueKind == JsonValueKind.Number) size = pSz.GetInt64();
                 else if (long.TryParse(pSz.GetString(), out long s)) size = s;
             }
-            return new PhysicalDiskInfo { DeviceId = id, Caption = cap, InterfaceType = iface, Size = size };
+            return new PhysicalDiskInfo
+            {
+                DeviceId = id,
+                Caption = cap,
+                InterfaceType = iface,
+                MediaType = media,
+                DriveLetters = letters,
+                Size = size
+            };
         }
 
         public static void KillRunningRpiBootProcesses(Action<string>? logCallback = null)

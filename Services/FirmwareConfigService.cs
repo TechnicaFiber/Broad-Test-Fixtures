@@ -1,9 +1,23 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 
 namespace BoardlyApp.Services
 {
+    public class BoardVersionProfile
+    {
+        public string Id { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        public string CarrierType { get; set; } = "";
+        public string ImagePath { get; set; } = "";
+        public string TargetLinuxDirectory { get; set; } = "/opt/frmc/";
+        public bool HasSsd { get; set; } = false;
+        public string Description { get; set; } = "";
+
+        public override string ToString() => DisplayName;
+    }
+
     public class Stm32Config
     {
         public string CliToolPath { get; set; } = @"C:\Program Files\STMicroelectronics\STM32Cube\STM32CubeProgrammer\bin\STM32_Programmer_CLI.exe";
@@ -34,6 +48,8 @@ namespace BoardlyApp.Services
 
     public class AppFirmwareConfig
     {
+        public string SelectedVersion { get; set; } = "Version 2";
+        public List<BoardVersionProfile> BoardVersions { get; set; } = new List<BoardVersionProfile>();
         public Stm32Config Stm32Flashing { get; set; } = new Stm32Config();
         public RpiCm4DeploymentConfig RpiCm4Deployment { get; set; } = new RpiCm4DeploymentConfig();
         public RpiCm4OsConfig RpiCm4OsFlashing { get; set; } = new RpiCm4OsConfig();
